@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ponto Pro Premium Admin Semana</title>
+<style>
+body {margin:0; font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif; background:#f0f4f8;}
+.app {max-width:480px; margin:auto; padding:16px;}
+.card {background:#fff; border-radius:25px; padding:20px; margin-bottom:16px; box-shadow:0 10px 30px rgba(0,0,0,0.12); transition: transform 0.25s, box-shadow 0.25s;}
+.card:hover {transform:translateY(-4px); box-shadow:0 15px 35px rgba(0,0,0,0.18);}
+h2,h3{text-align:center; margin:6px 0; color:#0d47a1;}
+label{font-weight:600; margin-top:10px; display:block;}
+input, select, button{width:100%; padding:14px; margin-top:6px; border-radius:20px; border:1px solid #cfd8dc; font-size:16px; box-sizing:border-box;}
+input:disabled{background:#f1f5f9;}
+button{background: linear-gradient(135deg,#4facfe,#00f2fe); color:#fff; border:none; font-weight:600; margin-top:12px; cursor:pointer; transition:0.25s; font-size:16px;}
+button:hover{opacity:0.92;}
+button.secondary{background:#78909c;}
+button.success{background:#22c55e;}
+button.danger{background:#ef4444;}
+.flex{display:flex; gap:10px; margin-top:10px;}
+.flex button{flex:1; font-size:16px;}
+.total{font-size:18px; font-weight:bold; text-align:center; background:#d1fae5; padding:14px; border-radius:20px; box-shadow:0 6px 15px rgba(0,0,0,0.1); margin-top:10px;}
+.reg{background:#e8f0fe; border-radius:16px; padding:12px; margin-bottom:10px; display:flex; justify-content:space-between; font-weight:500; align-items:center; gap:5px;}
+canvas{margin-top:12px; border-radius:16px;}
+.admin-user{display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:5px;}
+.admin-user input{width:28%; border-radius:14px;}
+.admin-buttons{display:flex; gap:5px;}
+.admin-buttons button{flex:1; font-size:13px; padding:8px; border-radius:14px;}
+.admin-week{margin-top:10px; padding:10px; border:1px dashed #4facfe; border-radius:16px; background:#f0f8ff;}
+</style>
+</head>
+<body>
+<div class="app">
+
+<select id="langSelect" onchange="setLang(this.value)">
+<option value="pt">🇧🇷 Português</option>
+<option value="es">🇪🇸 Español</option>
+<option value="en">🇺🇸 English</option>
+</select>
+
+<!-- LOGIN -->
+<div class="card" id="loginBox">
+<h2 id="loginTitle">🔒 Login</h2>
+<label id="labelUser">👤 Usuário (email)</label>
+<input id="inputUser">
+<label id="labelPass">🔑 Senha</label>
+<input type="password" id="inputPass">
+<button id="btnLogin" onclick="login()">✅ Entrar</button>
+<button class="secondary" onclick="createUser()">➕ Criar conta</button>
+<button class="secondary" onclick="resetPasswordPrompt()">🔑 Esqueci senha</button>
+</div>
+
+<!-- APP -->
+<div id="appArea" style="display:none">
+
+<div class="card">
+<h2 id="appTitle">🕒 Ponto Pro</h2>
+<label id="labelDate">📅 Data</label>
+<input type="date" id="inputDate">
+<div class="flex">
+<button class="success" onclick="quickIn()">🟢 Entrada</button>
+<button class="secondary" onclick="quickOut()">🔵 Saída</button>
+</div>
+<label id="labelIn">⏰ Entrada</label>
+<input type="time" id="inputIn">
+<label id="labelOut">⏰ Saída</label>
+<input type="time" id="inputOut">
+<label id="labelRate">💰 Valor/hora</label>
+<input id="inputRate" disabled>
+<button onclick="saveRecord()">💾 Salvar</button>
+</div>
+
+<div class="card">
+<h3 id="weekTitle">📋 Semana</h3>
+<div class="flex">
+<button onclick="changeWeek(-1)">◀</button>
+<button onclick="changeWeek(1)">▶</button>
+</div>
+<div id="recordsList"></div>
+
+<!-- Painel Semana Admin -->
+<div id="adminWeekPanel"></div>
+</div>
+
+<div class="card total" id="totalBox"></div>
+
+<div class="card">
+<h3 id="chartTitle">📊 Gráfico semanal</h3>
+<canvas id="chartHours" height="150"></canvas>
+<canvas id="chartEarnings" height="150"></canvas>
+</div>
+
+<!-- Painel Admin -->
+<div id="adminPanel"></div>
+
+<button class="danger" onclick="logout()">🚪 Sair</button>
+</div>
+</div>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Firebase -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.5.0/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.5.0/firebase-auth.js";
+import { getFirestore, collection, addDoc, getDocs, query, where, updateDoc, doc } from "https://www.gstatic.com/firebasejs/10.5.0/firebase-firestore.js";
+
+// 🔹 Substitua pelos dados do seu Firebase
+const firebaseConfig = {
+  apiKey: "SUA_API_KEY",
+  authDomain: "SEU_PROJETO.firebaseapp.com",
+  projectId: "SEU_PROJETO",
+  storageBucket: "SEU_PROJETO.appspot.com",
+  messagingSenderId: "SENDER_ID",
+  appId: "APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// Multi-idioma
+const TEXTS = {
+pt:{login:"🔒 Login",user:"👤 Usuário",pass:"🔑 Senha",enter:"✅ Entrar",create:"➕ Criar conta",
+app:"🕒 Ponto Pro",date:"📅 Data",in:"⏰ Entrada",out:"⏰ Saída",rate:"💰 Valor/hora",
+save:"💾 Salvar",week:"📋 Semana",chart:"📊 Gráfico semanal",exit:"🚪 Sair",invalid:"❌ Login inválido",
+fill:"⚠ Preencha todos os campos",exitgt:"⚠ Saída deve ser maior que entrada",admin:"🛠 Painel Admin",reset:"🔑 Resetar",delete:"🗑 Deletar",adminWeek:"🗂 Todos os registros"},
+en:{login:"🔒 Login",user:"👤 User",pass:"🔑 Password",enter:"✅ Login",create:"➕ Create account",
+app:"🕒 Time Tracker",date:"📅 Date",in:"⏰ Entry",out:"⏰ Exit",rate:"💰 Hourly rate",
+save:"💾 Save",week:"📋 Week",chart:"📊 Weekly chart",exit:"🚪 Logout",invalid:"❌ Invalid login",
+fill:"⚠ Fill all fields",exitgt:"⚠ Exit must be after entry",admin:"🛠 Admin Panel",reset:"🔑 Reset",delete:"🗑 Delete",adminWeek:"🗂 All records"},
+es:{login:"🔒 Login",user:"👤 Usuario",pass:"🔑 Contraseña",enter:"✅ Entrar",create:"➕ Crear cuenta",
+app:"🕒 Control Horario",date:"📅 Fecha",in:"⏰ Entrada",out:"⏰ Salida",rate:"💰 Valor/hora",
+save:"💾 Guardar",week:"📋 Semana",chart:"📊 Gráfico semanal",exit:"🚪 Salir",invalid:"❌ Login inválido",
+fill:"⚠ Complete todos los campos",exitgt:"⚠ Salida debe ser mayor que entrada",admin:"🛠 Panel Admin",reset:"🔑 Resetear",delete:"🗑 Eliminar",adminWeek:"🗂 Todos los registros"}
+};
+
+let lang="pt", currentUser=null, weekOffset=0, chartHours=null, chartEarnings=null;
+
+// Idioma
+function setLang(l){lang=l; applyLang();}
+function applyLang(){document.getElementById("langSelect").value=lang; for(let id in TEXTS[lang]){const el=document.getElementById(id); if(el) el.innerText=TEXTS[lang][id];}}
+applyLang();
+
+// Criar usuário com Admin Master automático
+async function createUser(){
+  const email=prompt("Email:");
+  const pass=prompt("Senha:");
+  const rate=parseFloat(prompt("Valor/hora:"));
+  if(!email||!pass||isNaN(rate)) return;
+  try{
+    const userCred=await createUserWithEmailAndPassword(auth,email,pass);
+    const usersSnap = await getDocs(collection(db,"users"));
+    const isAdmin = usersSnap.empty; // Primeiro usuário é admin
+    await addDoc(collection(db,"users"),{uid:userCred.user.uid,email:email,rate:rate,admin:isAdmin});
+    alert("✅ Conta criada!"+(isAdmin?" (Admin Master)":""));
+  }catch(e){alert("Erro: "+e.message);}
+}
+
+// Reset de senha
+function resetPasswordPrompt(){
+  const email=prompt("Digite seu email:");
+  if(!email) return;
+  sendPasswordResetEmail(auth,email).then(()=>alert("✅ Email de reset enviado!")).catch(e=>alert("Erro: "+e.message));
+}
+
+// Login
+async function login(){
+  const email=inputUser.value.trim();
+  const pass=inputPass.value.trim();
+  try{
+    const userCred=await signInWithEmailAndPassword(auth,email,pass);
+    currentUser=userCred.user;
+    loginBox.style.display="none";
+    appArea.style.display="block";
+    renderApp();
+  }catch(e){alert(TEXTS[lang].invalid);}
+}
+
+// Logout
+async function logout(){await signOut(auth); location.reload();}
+
+// Entradas rápidas
+function quickIn(){inputIn.value=new Date().toTimeString().slice(0,5);}
+function quickOut(){inputOut.value=new Date().toTimeString().slice(0,5);}
+
+// Salvar registro
+async function saveRecord(){
+  const d=inputDate.value, entrada=inputIn.value, saida=inputOut.value;
+  if(!d||!entrada||!saida){alert(TEXTS[lang].fill); return;}
+  const start=new Date(`${d}T${entrada}`), end=new Date(`${d}T${saida}`);
+  if(end<=start){alert(TEXTS[lang].exitgt); return;}
+  const h=(end-start)/36e5;
+  const usersSnap=await getDocs(query(collection(db,"users"), where("uid","==",currentUser.uid)));
+  const userData=usersSnap.docs[0].data();
+  await addDoc(collection(db,"records"),{userId:currentUser.uid,email:currentUser.email,date:d,entrada,saida,hours:h,value:h*userData.rate});
+  renderApp();
+}
+
+// Navegar semanas
+function changeWeek(v){weekOffset+=v; renderApp();}
+
+// Renderizar App
+async function renderApp(){
+  recordsList.innerHTML="";
+  let sumH=0,sumV=0;
+  const now=new Date(); now.setDate(now.getDate()+weekOffset*7);
+  const startWeek=new Date(now); startWeek.setDate(startWeek.getDate()-startWeek.getDay());
+  const endWeek=new Date(startWeek); endWeek.setDate(endWeek.getDate()+6);
+
+  const q=query(collection(db,"records"),where("userId","==",currentUser.uid));
+  const snapshot=await getDocs(q);
+  const recordsData=snapshot.docs.map(d=>d.data());
+
+  let labels=[],hoursData=[],earningsData=[];
+  for(const r of recordsData){
+    const d=new Date(r.date);
+    if(d>=startWeek&&d<=endWeek){
+      sumH+=r.hours; sumV+=r.value;
+      recordsList.innerHTML+=`<div class="reg"><span>${r.date} | ⏱ ${r.hours.toFixed(2)}h | 💰 R$ ${r.value.toFixed(2)}</span></div>`;
+      labels.push(r.date); hoursData.push(r.hours); earningsData.push(r.value);
+    }
+  }
+  totalBox.innerHTML=`Total: ${sumH.toFixed(2)}h | 💰 R$ ${sumV.toFixed(2)}`;
+
+  if(chartHours) chartHours.destroy();
+  if(chartEarnings) chartEarnings.destroy();
+  chartHours=new Chart(document.getElementById("chartHours"),{type:"bar",data:{labels,datasets:[{label:"Horas",data:hoursData,backgroundColor:"#4facfe"}]},options:{responsive:true}});
+  chartEarnings=new Chart(document.getElementById("chartEarnings"),{type:"bar",data:{labels,datasets:[{label:"Ganhos",data:earningsData,backgroundColor:"#22c55e"}]},options:{responsive:true}});
+
+  // Painel Admin
+  adminPanel.innerHTML=""; adminWeekPanel.innerHTML="";
+  const usersSnap=await getDocs(collection(db,"users"));
+  const allUsers=usersSnap.docs.map(d=>d.data());
+  const currentUserData=allUsers.find(u=>u.uid===currentUser.uid);
+  if(currentUserData.admin){
+    let html=`<div class="card"><h3>${TEXTS[lang].admin}</h3>`;
+    allUsers.filter(u=>!u.admin).forEach(u=>{
+      html+=`<div class="admin-user"><span>👤 ${u.email}</span>
+      <input type="number" value="${u.rate}" onchange="updateRate('${u.uid}',this.value)">
+      <div class="admin-buttons">
+      <button onclick="deleteUser('${u.uid}')">${TEXTS[lang].delete}</button>
+      </div></div>`;
+    });
+    adminPanel.innerHTML=html+"</div>";
+
+    let weekHtml=`<div class="card admin-week"><h3>${TEXTS[lang].adminWeek}</h3>`;
+    const qAll=await getDocs(collection(db,"records"));
+    const allRecords=qAll.docs.map(d=>d.data());
+    allRecords.filter(r=>{const d=new Date(r.date);return d>=startWeek && d<=endWeek;}).forEach(r=>{
+      weekHtml+=`<div class="reg">👤 ${r.email} | 📅 ${r.date} | ⏱ ${r.hours.toFixed(2)}h | 💰 R$ ${r.value.toFixed(2)}</div>`;
+    });
+    weekHtml+="</div>";
+    adminWeekPanel.innerHTML=weekHtml;
+  }
+}
+
+// Admin funções
+async function updateRate(uid,value){
+  const usersSnap=await getDocs(query(collection(db,"users"),where("uid","==",uid)));
+  const docRef=usersSnap.docs[0].ref;
+  await updateDoc(docRef,{rate:parseFloat(value)});
+  renderApp();
+}
+
+async function deleteUser(uid){
+  if(!confirm("Deletar usuário?")) return;
+  const usersSnap=await getDocs(query(collection(db,"users"),where("uid","==",uid)));
+  const docRef=usersSnap.docs[0].ref;
+  await docRef.delete();
+  const recordsSnap=await getDocs(query(collection(db,"records"),where("userId","==",uid)));
+  for(const r of recordsSnap.docs) await r.ref.delete();
+  renderApp();
+}
+</script>
+</body>
+</html>
